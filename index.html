@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SnapSpot — Photo Booth</title>
+<style>
+  :root{
+    --bg:#0f1419;
+    --panel:#10171d;
+    --panel-2:#0d1419;
+    --card:#0e1a1f;
+    --accent:#0fb9b1; /* teal-mint */
+    --accent-2:#2d98da; /* soft blue */
+    --text:#e8eef2;
+    --muted:#9fb3c8;
+    --danger:#ff6b6b;
+    --shadow: 0 10px 30px rgba(0,0,0,0.35);
+    --radius:16px;
+    --ease: cubic-bezier(.22,.61,.36,1);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 800px at 20% -10%, rgba(15,185,177,0.08), transparent 60%),
+      radial-gradient(1000px 700px at 120% 10%, rgba(45,152,218,0.08), transparent 50%),
+      var(--bg);
+    color:var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans";
+    overflow-x:hidden;
+  }
+  header{
+    padding:28px 20px 16px;
+    display:flex;align-items:center;gap:12px;justify-content:center;
+    position:sticky;top:0;background:linear-gradient(180deg, rgba(15,20,25,0.9), rgba(15,20,25,0));
+    backdrop-filter:saturate(1.1) blur(6px);
+    z-index:10;
+  }
+  header .logo{
+    width:36px;height:36px;border-radius:12px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 8px 22px rgba(45,152,218,0.35), inset 0 0 8px rgba(255,255,255,0.12);
+    transform: translateZ(0);
+  }
+  header h1{font-size:22px;letter-spacing:0.2px;margin:0}
+  header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+
+  .container{
+    max-width:1100px;margin:0 auto;padding:10px 16px 48px;
+    display:grid;grid-template-columns: 1fr 360px;gap:20px;
+  }
+  @media (max-width: 980px){
+    .container{grid-template-columns:1fr}
+  }
+
+  .panel{
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border:1px solid rgba(255,255,255,0.06);
+    border-radius:var(--radius);
+    box-shadow:var(--shadow);
+    overflow:hidden;
+  }
+  .stage{
+    display:grid;grid-template-rows:auto 1fr auto;
+  }
+  .stage-header, .controls, .gallery{
+    padding:14px 16px;
+    border-top:1px solid rgba(255,255,255,0.06);
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0));
+  }
+  .stage-header{
+    display:flex;align-items:center;justify-content:space-between;
+    border-top:none;padding:16px 16px 12px;
+  }
+  .stage-header .status{color:var(--muted);font-size:13px}
+
+  .viewport{
+    position:relative;background:#000;aspect-ratio: 16 / 10;overflow:hidden;
+    border-top:1px solid rgba(255,255,255,0.06);
+    border-bottom:1px solid rgba(255,255,255,0.06);
+    isolation:isolate;
+  }
+  video, canvas{
+    width:100%;height:100%;object-fit:cover;display:block;transform:translateZ(0);
+    transition: opacity .35s var(--ease), filter .25s var(--ease), transform .35s var(--ease);
+  }
+  canvas{position:absolute;inset:0;display:none}
+  .overlay-hint{
+    position:absolute;bottom:10px;left:12px;padding:6px 10px;border-radius:10px;
+    background: rgba(0,0,0,0.45);backdrop-filter: blur(4px);
+    color:#e9f1f5;font-size:12px;border:1px solid rgba(255,255,255,0.08);
+    transition: transform .3s var(--ease), opacity .3s var(--ease), background .3s var(--ease);
+    will-change: transform, opacity;
+  }
+
+  .controls{
+    display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
+  }
+  .left, .right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .btn{
+    appearance:none;border:none;cursor:pointer;
+    padding:10px 14px;border-radius:12px;font-weight:700;letter-spacing:.2px;
+    color:#0a1116;background:#17242c;border:1px solid rgba(255,255,255,0.08);
+    transition:transform .12s var(--ease), background .2s var(--ease), border-color .2s var(--ease), color .2s var(--ease), box-shadow .2s var(--ease);
+    box-shadow: 0 0 0 rgba(0,0,0,0);
+    transform: translateZ(0);
+  }
+  .btn:hover{background:#1b2a33; transform: translateY(-1px)}
+  .btn:active{transform:translateY(0)}
+  .btn.primary{
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border:none;color:#05202a;
+    text-shadow: 0 1px 0 rgba(255,255,255,0.25);
+    box-shadow: 0 10px 24px rgba(45,152,218,0.35);
+  }
+  .btn.primary:hover{box-shadow: 0 14px 28px rgba(45,152,218,0.4)}
+  .btn.danger{background:#2a1717;color:#ffdede;border-color:#4a2323}
+  .btn.ghost{background:transparent;border-color:rgba(255,255,255,0.14);color:var(--text)}
+  .btn.small{padding:8px 10px;font-weight:700;font-size:13px;border-radius:10px}
+
+  .filters{
+    display:grid;grid-template-columns: repeat(6, 1fr);gap:10px;padding:12px 12px 16px;
+    opacity:0; transform: translateY(6px); transition: opacity .35s var(--ease), transform .35s var(--ease);
+  }
+  .filters.ready{opacity:1; transform:none}
+  @media (max-width:560px){
+    .filters{grid-template-columns: repeat(3, 1fr)}
+  }
+  .filter{
+    position:relative;border-radius:12px;overflow:hidden;cursor:pointer;
+    background:#0b1216;border:1px solid rgba(255,255,255,0.07);
+    transform: translateZ(0);
+    transition: transform .18s var(--ease), box-shadow .18s var(--ease), outline-color .18s var(--ease);
+    will-change: transform;
+  }
+  .filter:hover{ transform: translateY(-2px) }
+  .filter:active{ transform: translateY(0) }
+  .filter img{
+    width:100%;height:84px;object-fit:cover;display:block;
+    filter: saturate(1.05) contrast(1.02);
+    transition: filter .25s var(--ease), transform .25s var(--ease), opacity .25s var(--ease);
+  }
+  .filter .name{
+    position:absolute;left:8px;bottom:6px;font-size:12px;color:#e8eef2;
+    background:rgba(0,0,0,0.45);padding:2px 6px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);
+  }
+  .filter.active{outline:2px solid var(--accent)}
+
+  .side{
+    display:grid;grid-template-rows:auto auto 1fr;gap:16px;padding:16px;
+  }
+  .card{
+    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+    border:1px solid rgba(255,255,255,0.06);
+    border-radius:14px;padding:14px;box-shadow: var(--shadow);
+    opacity:0; transform: translateY(10px); transition: opacity .5s var(--ease), transform .5s var(--ease);
+  }
+  .card.reveal{opacity:1; transform:none}
+  .card h3{margin:0 0 10px;font-size:15px;color:#d6e4ee;letter-spacing:0.2px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .toggle{
+    display:inline-flex;gap:8px;align-items:center;
+    background:#0c151a;border:1px solid rgba(255,255,255,0.06);border-radius:12px;padding:6px 10px;
+  }
+  .toggle input{accent-color: var(--accent)}
+  .input{
+    background:#0c151a;border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:8px 10px;color:var(--text);
+  }
+  .hint{color:var(--muted);font-size:12px;margin-top:6px}
+
+  .gallery{display:flex;gap:10px;flex-wrap:wrap}
+  .thumb{
+    width:76px;height:76px;border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);cursor:pointer;
+    transform: translateZ(0); transition: transform .16s var(--ease), box-shadow .16s var(--ease);
+  }
+  .thumb:hover{ transform: translateY(-2px) }
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+
+  .hidden{display:none !important}
+
+  /* Polaroid frame rendering preview */
+  .polaroid-frame{
+    background:#f7f7f7;color:#111;display:inline-block;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,0.35);
+    padding:14px 14px 36px;
+  }
+  .polaroid-frame .cap{ text-align:center;font-family:"Courier New",monospace;font-size:14px;margin-top:8px;color:#333; }
+  .caption-input{ width:100%;margin-top:8px }
+
+  /* Burst countdown emphasis */
+  .burst-countdown {
+    background: rgba(15,185,177,0.85) !important;
+    color:#02191b !important;
+    font-weight:800;
+  }
+
+  /* Flash + shutter animation on snap */
+  .flash {
+    position:absolute;inset:0;background:white;opacity:0;pointer-events:none;mix-blend-mode:screen;
+    transition: opacity .6s ease;
+  }
+  .flash.active{ opacity:0.8 }
+  .viewport.shutter{ animation: shutter .28s var(--ease) }
+  @keyframes shutter {
+    0% { transform: scale(1) }
+    45% { transform: scale(0.995) }
+    100% { transform: scale(1) }
+  }
+
+  /* Prefer reduced motion */
+  @media (prefers-reduced-motion: reduce){
+    * { animation: none !important; transition: none !important }
+  }
+</style>
+</head>
+<body>
+  <header aria-label="App header">
+    <div class="logo" aria-hidden="true"></div>
+    <div>
+      <h1>SnapSpot — Photo Booth</h1>
+      <p>Capture, preview, filter, burst, and download Polaroids or a photo strip.</p>
+    </div>
+  </header>
+
+  <div class="container">
+    <section class="panel stage" aria-label="Camera stage">
+      <div class="stage-header">
+        <div class="status" id="status">Initializing camera…</div>
+        <div class="row">
+          <button class="btn small ghost" id="switchCam" title="Switch camera">Switch</button>
+          <button class="btn small ghost" id="mirrorToggle" title="Mirror preview">Mirror</button>
+        </div>
+      </div>
+
+      <div class="viewport" id="viewport">
+        <div class="flash" id="flash"></div>
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas"></canvas>
+        <div class="overlay-hint" id="overlayHint">Allow camera access to begin</div>
+      </div>
+
+      <div class="controls">
+        <div class="left">
+          <button class="btn" id="retake" disabled>Retake</button>
+          <button class="btn primary" id="snap">Snap</button>
+          <button class="btn" id="burstBtnTop">Burst</button>
+          <button class="btn" id="confirm" disabled>Confirm</button>
+        </div>
+        <div class="right">
+          <button class="btn ghost" id="downloadJpg" disabled>Download JPG</button>
+          <button class="btn ghost" id="downloadPolaroid" disabled>Download Polaroid</button>
+          <button class="btn ghost" id="downloadStrip" disabled>Download Strip</button>
+          <button class="btn danger" id="clear">Clear</button>
+        </div>
+      </div>
+
+      <div class="filters" id="filters" aria-label="Filter presets"></div>
+      <div class="gallery" id="gallery" aria-label="Recent shots"></div>
+    </section>
+
+    <aside class="side panel" aria-label="Options">
+      <div class="card" data-reveal>
+        <h3>Polaroid Options</h3>
+        <div class="row">
+          <label class="toggle">
+            <input type="checkbox" id="whiteBorder" checked />
+            <span>White border</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="shadow" checked />
+            <span>Drop shadow</span>
+          </label>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <input class="input caption-input" id="caption" placeholder="Caption (optional)" maxlength="40" />
+        </div>
+        <div class="hint">Polaroid adds a white frame and optional caption area to your photo.</div>
+      </div>
+
+      <div class="card" data-reveal>
+        <h3>Capture Settings</h3>
+        <div class="row">
+          <label class="toggle"><input type="checkbox" id="hdToggle" checked /> <span>HD if available</span></label>
+          <label class="toggle"><input type="checkbox" id="countdownToggle" /> <span>3s countdown</span></label>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <label for="quality">JPEG quality</label>
+          <input id="quality" class="input" type="range" min="0.6" max="1" step="0.05" value="0.9" />
+        </div>
+
+        <hr style="border: none; border-top:1px solid rgba(255,255,255,0.08); margin:12px 0" />
+
+        <h3 style="margin-top:0">Burst Mode</h3>
+        <div class="row">
+          <label for="burstCount">Burst shots</label>
+          <input id="burstCount" class="input" type="number" min="2" max="12" step="1" value="6" style="width:90px" />
+          <label for="burstInterval">Interval (s)</label>
+          <input id="burstInterval" class="input" type="number" min="1" max="10" step="1" value="4" style="width:90px" />
+        </div>
+        <div class="hint">Takes multiple photos in one session with a countdown between each shot.</div>
+
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="burstBtn">Burst</button>
+          <span id="burstStatus" class="hint" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div class="card" data-reveal>
+        <h3>Tips</h3>
+        <p class="hint">Use “Switch” to flip between front/back cameras on mobile devices.</p>
+        <p class="hint">Mirror affects preview only; saved images are corrected unless a filter intentionally mirrors.</p>
+      </div>
+    </aside>
+  </div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+  // Elements
+  const video = $('#video');
+  const canvas = $('#canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const statusEl = $('#status');
+  const overlayHint = $('#overlayHint');
+  const viewport = $('#viewport');
+  const flashEl = $('#flash');
+
+  const snapBtn = $('#snap');
+  const retakeBtn = $('#retake');
+  const confirmBtn = $('#confirm');
+  const switchCamBtn = $('#switchCam');
+  const mirrorToggleBtn = $('#mirrorToggle');
+  const downloadJpgBtn = $('#downloadJpg');
+  const downloadPolaroidBtn = $('#downloadPolaroid');
+  const downloadStripBtn = $('#downloadStrip');
+  const clearBtn = $('#clear');
+
+  const filtersEl = $('#filters');
+  const galleryEl = $('#gallery');
+
+  const hdToggle = $('#hdToggle');
+  const countdownToggle = $('#countdownToggle');
+  const whiteBorder = $('#whiteBorder');
+  const shadowToggle = $('#shadow');
+  const captionInput = $('#caption');
+  const qualityRange = $('#quality');
+
+  const burstCountInput = $('#burstCount');
+  const burstIntervalInput = $('#burstInterval');
+  const burstBtn = $('#burstBtn');
+  const burstBtnTop = $('#burstBtnTop');
+  const burstStatus = $('#burstStatus');
+
+  // State
+  let currentStream = null;
+  let usingFacingMode = 'user';
+  let mirrored = false;
+  let shooting = false;
+  let bursting = false;
+  let capturedDataURL = null;
+  let lastShotForGallery = [];
+  let lastBurstShots = [];
+  let activeFilterKey = 'original';
+
+  // Filters definition
+  const filters = [
+    { key:'original', name:'Original', css:'none', fn:null },
+    { key:'bw',       name:'B&W', css:'grayscale(1) contrast(1.1)', fn: (d)=>applyBW(d) },
+    { key:'sepia',    name:'Sepia', css:'sepia(0.8) contrast(1.05)', fn: (d)=>applySepia(d) },
+    { key:'warm',     name:'Warm', css:'saturate(1.15) hue-rotate(-5deg) contrast(1.05)', fn: (d)=>applyWarm(d) },
+    { key:'cool',     name:'Cool', css:'saturate(1.08) hue-rotate(8deg)', fn: (d)=>applyCool(d) },
+    { key:'hi',       name:'High Contrast', css:'contrast(1.25) saturate(1.05)', fn: (d)=>applyHigh(d) },
+  ];
+
+  // Smooth reveal on scroll for side cards
+  const io = new IntersectionObserver((entries)=>{
+    entries.forEach(e=>{
+      if(e.isIntersecting) { e.target.classList.add('reveal'); }
+    });
+  }, { threshold: 0.1 });
+  $$('[data-reveal]').forEach(el=>io.observe(el));
+
+  // Init camera with robust errors + secure context guidance
+  async function initCamera() {
+    // Secure context check
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+      statusEl.textContent = 'Insecure context — use HTTPS or localhost';
+      overlayHint.textContent = 'Open via https:// or http://localhost to enable camera.';
+      return;
+    }
+
+    // Stop existing stream
+    if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+
+    const hd = !!hdToggle?.checked;
+    const constraints = {
+      audio:false,
+      video: {
+        facingMode: usingFacingMode,
+        width: hd ? { ideal: 1920 } : { ideal: 1280 },
+        height: hd ? { ideal: 1080 } : { ideal: 720 }
+      }
+    };
+
+    try {
+      // Check for devices early
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter(d => d.kind === 'videoinput');
+      if (!cams.length) {
+        overlayHint.textContent = 'No camera found. Connect a camera and reload.';
+        statusEl.textContent = 'No camera devices';
+        return;
+      }
+
+      currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+      video.srcObject = currentStream;
+
+      // Wait for metadata to size canvas correctly
+      await new Promise((res) => {
+        if (video.readyState >= 2 && video.videoWidth) res();
+        else video.onloadedmetadata = () => res();
+      });
+
+      await video.play();
+
+      alignCanvas();
+      overlayHint.textContent = 'Ready — choose a filter and snap!';
+      overlayHint.style.background = 'rgba(0,0,0,0.45)';
+      statusEl.textContent = `Camera: ${usingFacingMode === 'user' ? 'Front' : 'Back'} • ${hd ? 'HD' : 'SD'}`;
+
+      // Build filter previews once and mark ready
+      buildFilters();
+      filtersEl.classList.add('ready');
+
+      // Start preview loop
+      drawLoop();
+
+      // Nudge UI interactivity
+      snapBtn.disabled = false;
+
+    } catch (e) {
+      console.error(e);
+      let msg = 'Camera access blocked. ';
+      if (e.name === 'NotAllowedError') {
+        msg += 'Permission denied — allow camera in site settings and reload.';
+      } else if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') {
+        msg += 'No compatible camera found for the selected constraints.';
+      } else {
+        msg += (location.protocol !== 'https:' && location.hostname !== 'localhost')
+          ? 'Use HTTPS or localhost to access the camera.'
+          : 'Check browser settings and try again.';
+      }
+      overlayHint.textContent = msg;
+      statusEl.textContent = e.name || 'Camera error';
+    }
+  }
+
+  function alignCanvas() {
+    const w = video.videoWidth || 1280;
+    const h = video.videoHeight || 720;
+    canvas.width = w; canvas.height = h;
+  }
+
+  function drawLoop() {
+    if (!video.srcObject) return;
+    // No CSS filters during preview (filters applied at capture)
+    video.style.filter = 'none';
+    // Mirror preview if toggled
+    viewport.style.transform = mirrored ? 'scaleX(-1)' : 'none';
+    requestAnimationFrame(drawLoop);
+  }
+
+  // Build filter previews reliably after camera readiness
+  function buildFilters() {
+    filtersEl.innerHTML = '';
+    filters.forEach(f => {
+      const btn = document.createElement('button');
+      btn.className = 'filter';
+      btn.setAttribute('type', 'button');
+      btn.setAttribute('aria-label', `Filter ${f.name}`);
+      btn.dataset.key = f.key;
+      if (f.key === activeFilterKey) btn.classList.add('active');
+
+      const img = document.createElement('img');
+      img.alt = `${f.name} preview`;
+      img.style.filter = f.css;
+      img.src = ''; // will be set by updater
+
+      const name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = f.name;
+
+      btn.appendChild(img);
+      btn.appendChild(name);
+      filtersEl.appendChild(btn);
+
+      btn.addEventListener('click', () => {
+        $$('.filter').forEach(el => el.classList.remove('active'));
+        btn.classList.add('active');
+        activeFilterKey = f.key;
+        // subtle tap animation
+        btn.style.transform = 'translateY(-1px) scale(1.01)';
+        setTimeout(()=>{ btn.style.transform = ''; }, 150);
+      });
+    });
+
+    // Keep trying until a frame is available
+    const updateThumbs = async () => {
+      if (!video.videoWidth || video.readyState < 2) {
+        setTimeout(updateThumbs, 150);
+        return;
+      }
+      const off = document.createElement('canvas');
+      off.width = 360; off.height = Math.max(200, Math.round(360 * (video.videoHeight / video.videoWidth) / 2));
+      const octx = off.getContext('2d');
+      octx.drawImage(video, 0, 0, off.width, off.height);
+      const dataURL = off.toDataURL('image/jpeg', 0.6);
+      $$('.filter img').forEach((img) => { if (!img.src) img.src = dataURL; });
+    };
+    updateThumbs();
+  }
+
+  // Countdowns
+  const wait = (ms) => new Promise(r=>setTimeout(r, ms));
+
+  async function maybeCountdown() {
+    if (!countdownToggle.checked) return;
+    for (let i=3;i>=1;i--){
+      overlayHint.textContent = i.toString();
+      overlayHint.classList.add('burst-countdown');
+      await wait(1000);
+    }
+    overlayHint.textContent = 'Snap!';
+    await wait(250);
+    overlayHint.classList.remove('burst-countdown');
+  }
+
+  async function countdownSeconds(seconds) {
+    for (let i = seconds; i >= 1; i--) {
+      overlayHint.textContent = i.toString();
+      overlayHint.classList.add('burst-countdown');
+      await wait(1000);
+    }
+    overlayHint.textContent = 'Snap!';
+    await wait(250);
+    overlayHint.classList.remove('burst-countdown');
+  }
+
+  // Visual feedback on capture
+  function flash() {
+    flashEl.classList.add('active');
+    viewport.classList.add('shutter');
+    setTimeout(()=>flashEl.classList.remove('active'), 120);
+    setTimeout(()=>viewport.classList.remove('shutter'), 300);
+  }
+
+  // Capture current frame with active filter
+  async function snap() {
+    if (shooting) return;
+    shooting = true;
+
+    alignCanvas();
+    await maybeCountdown();
+
+    const w = canvas.width, h = canvas.height;
+    ctx.save();
+    ctx.clearRect(0,0,w,h);
+
+    if (mirrored) {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
+
+    const f = filters.find(x=>x.key===activeFilterKey);
+    ctx.filter = (f && f.fn==null) ? f.css : 'none';
+    ctx.drawImage(video, 0, 0, w, h);
+    ctx.restore();
+
+    // Pixel-level filters if defined
+    if (f && f.fn) {
+      let imgData = ctx.getImageData(0,0,w,h);
+      f.fn(imgData.data);
+      ctx.putImageData(imgData,0,0);
+    }
+
+    // Reveal review view with animation
+    canvas.style.display = 'block';
+    canvas.style.opacity = '0';
+    video.style.opacity = '0';
+    requestAnimationFrame(()=>{
+      canvas.style.opacity = '1';
+    });
+
+    retakeBtn.disabled = false;
+    confirmBtn.disabled = false;
+    snapBtn.disabled = true;
+
+    capturedDataURL = canvas.toDataURL('image/jpeg', parseFloat(qualityRange.value));
+
+    // Visual flash
+    flash();
+
+    overlayHint.textContent = 'Review your shot — retake or confirm to download';
+    // Pulse download buttons when available after confirm
+    shooting = false;
+  }
+
+  function retake() {
+    canvas.style.display = 'none';
+    video.style.opacity = '1';
+    retakeBtn.disabled = true;
+    confirmBtn.disabled = true;
+    snapBtn.disabled = false;
+    overlayHint.textContent = 'Ready — choose a filter and snap!';
+    capturedDataURL = null;
+  }
+
+  function confirm() {
+    if (!capturedDataURL) return;
+    downloadJpgBtn.disabled = false;
+    downloadPolaroidBtn.disabled = false;
+    downloadStripBtn.disabled = lastBurstShots.length === 0;
+
+    // gentle attention animation
+    [downloadJpgBtn, downloadPolaroidBtn, downloadStripBtn].forEach(b=>{
+      if (!b.disabled) {
+        b.style.boxShadow = '0 0 0 0 rgba(45,152,218,0.6)';
+        b.animate([{boxShadow:'0 0 0 0 rgba(45,152,218,0.6)'},{boxShadow:'0 0 0 12px rgba(45,152,218,0)'},{boxShadow:'0 0 0 0 rgba(45,152,218,0)'}],{duration:800,easing:'ease-out'});
+      }
+    });
+
+    overlayHint.textContent = 'Confirmed — choose a download option';
+    addToGallery(capturedDataURL);
+  }
+
+  function addToGallery(dataURL) {
+    lastShotForGallery.unshift(dataURL);
+    if (lastShotForGallery.length > 12) lastShotForGallery.pop();
+    renderGallery();
+  }
+
+  function renderGallery() {
+    galleryEl.innerHTML = '';
+    lastShotForGallery.forEach((url, idx) => {
+      const div = document.createElement('div');
+      div.className = 'thumb';
+      div.setAttribute('title', `Shot ${idx+1}`);
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = `Shot ${idx+1}`;
+      div.appendChild(img);
+      div.addEventListener('click', () => {
+        const image = new Image();
+        image.onload = () => {
+          alignCanvas();
+          ctx.clearRect(0,0,canvas.width,canvas.height);
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+          canvas.style.display = 'block';
+          video.style.opacity = '0';
+          retakeBtn.disabled = false;
+          confirmBtn.disabled = false;
+          snapBtn.disabled = true;
+          capturedDataURL = url;
+          downloadJpgBtn.disabled = false;
+          downloadPolaroidBtn.disabled = false;
+          downloadStripBtn.disabled = lastBurstShots.length === 0;
+        };
+        image.src = url;
+      });
+      galleryEl.appendChild(div);
+    });
+  }
+
+  function download(dataURL, filename) {
+    const a = document.createElement('a');
+    a.href = dataURL;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function drawPolaroid(dataURL, caption, withBorder=true, withShadow=true) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const photoW = img.width;
+        const photoH = img.height;
+        const border = withBorder ? Math.round(Math.min(photoW, photoH)*0.04) : 0;
+        const bottomExtra = withBorder ? Math.round(border*2.2) : 0;
+
+        const outW = photoW + border*2;
+        const outH = photoH + border + border + bottomExtra;
+
+        const c = document.createElement('canvas');
+        c.width = outW;
+        c.height = outH;
+        const cctx = c.getContext('2d');
+
+        if (withBorder) {
+          cctx.fillStyle = '#f7f7f7';
+          cctx.fillRect(0,0,outW,outH);
+          // subtle paper noise
+          cctx.fillStyle = 'rgba(0,0,0,0.03)';
+          for (let i=0;i<80;i++){
+            const x = Math.random()*outW;
+            const y = Math.random()*outH;
+            const r = Math.random()*1.2;
+            cctx.beginPath(); cctx.arc(x,y,r,0,Math.PI*2); cctx.fill();
+          }
+        }
+
+        cctx.drawImage(img, border, border, photoW, photoH);
+
+        if (caption && withBorder) {
+          cctx.fillStyle = '#333';
+          cctx.font = `${Math.max(14, Math.floor(outW*0.035))}px "Courier New", monospace`;
+          cctx.textAlign = 'center';
+          cctx.textBaseline = 'middle';
+          cctx.fillText(caption, outW/2, outH - Math.max(18, Math.floor(outW*0.045)));
+        }
+
+        if (withShadow) {
+          const grad = cctx.createLinearGradient(0,0,0,outH);
+          grad.addColorStop(0, 'rgba(0,0,0,0.04)');
+          grad.addColorStop(1, 'rgba(0,0,0,0.07)');
+          cctx.globalCompositeOperation = 'multiply';
+          cctx.fillStyle = grad;
+          cctx.fillRect(0,0,outW,outH);
+          cctx.globalCompositeOperation = 'source-over';
+        }
+
+        resolve(c.toDataURL('image/jpeg', parseFloat(qualityRange.value)));
+      };
+      img.src = dataURL;
+    });
+  }
+
+  // Build a vertical photo strip from the most recent burst
+  async function buildPhotoStrip(images, opts) {
+    const {
+      frameBorder = true,
+      frameShadow = true,
+      caption = '',
+      spacing = 18,
+      background = '#f0f0f0'
+    } = opts || {};
+
+    const frames = [];
+    for (const url of images) {
+      const framed = await drawPolaroid(url, caption, frameBorder, frameShadow);
+      frames.push(framed);
+    }
+
+    const bitmaps = await Promise.all(frames.map(loadImage));
+    const width = Math.max(...bitmaps.map(b => b.width));
+    const totalHeight = bitmaps.reduce((sum, b, i) => sum + b.height + (i>0 ? spacing : 0), 0);
+
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = totalHeight;
+    const cctx = c.getContext('2d');
+
+    cctx.fillStyle = background;
+    cctx.fillRect(0,0,c.width,c.height);
+
+    let y = 0;
+    bitmaps.forEach((img, idx) => {
+      const x = Math.round((width - img.width)/2);
+      cctx.drawImage(img, x, y);
+      y += img.height + spacing;
+    });
+
+    return c.toDataURL('image/jpeg', parseFloat(qualityRange.value));
+  }
+
+  function loadImage(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = url;
+    });
+  }
+
+  // Pixel filters
+  function clamp(v){ return v<0?0:v>255?255:v; }
+  function applyBW(d){
+    for (let i=0;i<d.length;i+=4){
+      const r=d[i], g=d[i+1], b=d[i+2];
+      const y = 0.2126*r + 0.7152*g + 0.0722*b;
+      d[i]=d[i+1]=d[i+2]=y;
+    }
+  }
+  function applySepia(d){
+    for (let i=0;i<d.length;i+=4){
+      const r=d[i], g=d[i+1], b=d[i+2];
+      d[i]   = clamp(0.393*r + 0.769*g + 0.189*b);
+      d[i+1] = clamp(0.349*r + 0.686*g + 0.168*b);
+      d[i+2] = clamp(0.272*r + 0.534*g + 0.131*b);
+    }
+  }
+  function applyWarm(d){
+    for (let i=0;i<d.length;i+=4){
+      d[i]   = clamp(d[i]   * 1.05 + 6);
+      d[i+1] = clamp(d[i+1] * 1.00);
+      d[i+2] = clamp(d[i+2] * 0.95 - 4);
+    }
+  }
+  function applyCool(d){
+    for (let i=0;i<d.length;i+=4){
+      d[i]   = clamp(d[i]   * 0.97 - 3);
+      d[i+1] = clamp(d[i+1] * 1.00);
+      d[i+2] = clamp(d[i+2] * 1.06 + 4);
+    }
+  }
+  function applyHigh(d){
+    const contrast = 1.25;
+    const intercept = 128*(1-contrast);
+    for (let i=0;i<d.length;i+=4){
+      d[i]   = clamp(d[i]*contrast + intercept);
+      d[i+1] = clamp(d[i+1]*contrast + intercept);
+      d[i+2] = clamp(d[i+2]*contrast + intercept);
+    }
+  }
+
+  // Burst session
+  async function runBurstSession() {
+    if (bursting || shooting) return;
+    const count = Math.max(2, Math.min(12, parseInt(burstCountInput.value || '6', 10)));
+    const intervalSec = Math.max(1, Math.min(10, parseInt(burstIntervalInput.value || '4', 10)));
+
+    bursting = true;
+    burstStatus.textContent = `Starting burst: ${count} shots, ${intervalSec}s interval.`;
+    overlayHint.textContent = 'Burst mode active';
+
+    lastBurstShots = [];
+    downloadStripBtn.disabled = true;
+
+    const toDisable = [snapBtn, retakeBtn, confirmBtn, downloadJpgBtn, downloadPolaroidBtn, switchCamBtn, mirrorToggleBtn, clearBtn, burstBtn, burstBtnTop];
+    toDisable.forEach(b => b && (b.disabled = true));
+
+    try {
+      canvas.style.display = 'none';
+      video.style.opacity = '1';
+
+      for (let i = 1; i <= count; i++) {
+        if (i > 1 || !countdownToggle.checked) {
+          await countdownSeconds(intervalSec);
+        } else {
+          await maybeCountdown();
+        }
+
+        await snap(); // capturedDataURL set
+        if (capturedDataURL) {
+          lastBurstShots.push(capturedDataURL);
+          addToGallery(capturedDataURL);
+        }
+
+        if (i < count) {
+          retake();
+        }
+
+        burstStatus.textContent = `Captured ${i}/${count}`;
+      }
+
+      overlayHint.textContent = 'Burst complete — strip is ready.';
+      downloadStripBtn.disabled = lastBurstShots.length === 0;
+      if (capturedDataURL) {
+        downloadJpgBtn.disabled = false;
+        downloadPolaroidBtn.disabled = false;
+      }
+    } catch (err) {
+      console.error(err);
+      overlayHint.textContent = 'Burst interrupted.';
+    } finally {
+      toDisable.forEach(b => b && (b.disabled = false));
+      bursting = false;
+    }
+  }
+
+  // Event bindings
+  snapBtn.addEventListener('click', snap);
+  retakeBtn.addEventListener('click', retake);
+  confirmBtn.addEventListener('click', confirm);
+
+  downloadJpgBtn.addEventListener('click', () => {
+    if (!capturedDataURL) return;
+    download(capturedDataURL, `snap_${Date.now()}.jpg`);
+  });
+
+  downloadPolaroidBtn.addEventListener('click', async () => {
+    if (!capturedDataURL) return;
+    overlayHint.textContent = 'Rendering Polaroid…';
+    const out = await drawPolaroid(
+      capturedDataURL,
+      captionInput.value.trim(),
+      whiteBorder.checked,
+      shadowToggle.checked
+    );
+    download(out, `polaroid_${Date.now()}.jpg`);
+    overlayHint.textContent = 'Polaroid downloaded.';
+  });
+
+  downloadStripBtn.addEventListener('click', async () => {
+    if (!lastBurstShots.length) return;
+    overlayHint.textContent = 'Building strip…';
+    const strip = await buildPhotoStrip(lastBurstShots, {
+      frameBorder: whiteBorder.checked,
+      frameShadow: shadowToggle.checked,
+      caption: captionInput.value.trim(),
+      spacing: 18,
+      background: '#f0f0f0'
+    });
+    download(strip, `photo_strip_${Date.now()}.jpg`);
+    overlayHint.textContent = 'Strip downloaded.';
+  });
+
+  clearBtn.addEventListener('click', () => {
+    lastShotForGallery = [];
+    lastBurstShots = [];
+    renderGallery();
+    retake();
+    downloadJpgBtn.disabled = true;
+    downloadPolaroidBtn.disabled = true;
+    downloadStripBtn.disabled = true;
+  });
+
+  switchCamBtn.addEventListener('click', async () => {
+    usingFacingMode = usingFacingMode === 'user' ? 'environment' : 'user';
+    await initCamera();
+  });
+
+  mirrorToggleBtn.addEventListener('click', () => {
+    mirrored = !mirrored;
+    mirrorToggleBtn.textContent = mirrored ? 'Unmirror' : 'Mirror';
+  });
+
+  hdToggle.addEventListener('change', initCamera);
+  qualityRange.addEventListener('input', () => {
+    if (capturedDataURL) {
+      capturedDataURL = canvas.toDataURL('image/jpeg', parseFloat(qualityRange.value));
+    }
+  });
+
+  burstBtn.addEventListener('click', runBurstSession);
+  if (burstBtnTop) burstBtnTop.addEventListener('click', runBurstSession);
+
+  // Prepare UI and camera
+  initCamera();
+
+  // Resize adapt
+  window.addEventListener('resize', alignCanvas);
+
+  // Page visibility (pause camera if hidden)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (currentStream) currentStream.getTracks().forEach(t => t.enabled = false);
+    } else {
+      if (currentStream) currentStream.getTracks().forEach(t => t.enabled = true);
+    }
+  });
+})();
+</script>
+</body>
+</html>
